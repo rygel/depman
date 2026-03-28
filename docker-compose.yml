@@ -1,0 +1,28 @@
+services:
+  renovate:
+    image: renovate/renovate:latest
+    volumes:
+      - ./renovate-config.json:/usr/src/app/config.json:ro
+      - ./output:/tmp
+    environment:
+      RENOVATE_TOKEN: ${RENOVATE_TOKEN}
+      RENOVATE_AUTODISCOVER_FILTER: ${RENOVATE_AUTODISCOVER_FILTER:-}
+      LOG_LEVEL: info
+    command: ["--config-file=/usr/src/app/config.json"]
+
+  dmd-web:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./output:/app/data
+    ports:
+      - "3000:3000"
+    command: >
+      sh -c "npm install -g @renovatebot/dmd 2>/dev/null || true &&
+             dmd import renovate --db /app/data/dmd.db /app/data/renovate-report.json &&
+             dmd-web --db /app/data/dmd.db --port 3000"
+    depends_on:
+      renovate:
+        condition: service_completed_successfully
+    profiles:
+      - dashboard

@@ -1,0 +1,8 @@
+{
+  "your-org/service-api":        "active",
+  "your-org/service-worker":     "active",
+  "your-org/frontend":           "active",
+  "your-org/legacy-monolith":    "informational",
+  "your-org/old-experiment":     "informational",
+  "your-org/platform-core":      "high-priority"
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "dryRun": "full",
+  "autodiscover": true,
+  "autodiscoverFilter": ["your-org/*"],
+  "ignoredRepos": [],
+  "packageRules": [
+    {
+      "matchRepositories": ["rygel/runary"],
+      "matchManagers": ["maven-wrapper"],
+      "enabled": false
+    }
+  ],
+  "reportType": "file",
+  "reportPath": "/tmp/renovate-report.json",
+  "onboarding": false,
+  "requireConfig": "optional",
+  "platform": "github",
+  "logLevel": "info"
+}

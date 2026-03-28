@@ -1,0 +1,11 @@
+# Secrets
+.env
+
+# Generated output — not committed, regenerated on each run
+output/
+
+# Personal repo categories — copy from repo-categories.example.json
+repo-categories.json
+
+# Maven
+target/
