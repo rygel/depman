@@ -10,6 +10,9 @@ import java.io.File
 data class RenovateReport(val repositories: Map<String, RepoReport> = emptyMap())
 
 @JsonIgnoreProperties(ignoreUnknown = true)
+data class RenovateConfig(val autodiscoverFilter: List<String> = emptyList())
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class RepoReport(val branches: List<Branch> = emptyList())
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -74,7 +77,8 @@ fun RenovateReport.toRows(categories: Map<String, String> = emptyMap()): List<Up
             }
         }
     }
-    return result
+    // Deduplicate: the same dep can appear in multiple branches for one repo
+    return result.distinctBy { Triple(it.repo, it.dep, it.packageFile) }
 }
 
 fun List<UpgradeRow>.toInventory(): Map<String, InventoryEntry> {

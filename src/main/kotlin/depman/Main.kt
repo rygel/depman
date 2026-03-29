@@ -22,9 +22,8 @@ fun main(args: Array<String>) {
     // Read autodiscoverFilter from renovate-config.json for the dashboard title
     val renovateConfig = File("renovate-config.json")
     val owner: String = if (renovateConfig.exists()) {
-        val cfg: Map<String, Any> = jacksonObjectMapper().readValue(renovateConfig)
-        @Suppress("UNCHECKED_CAST")
-        (cfg["autodiscoverFilter"] as? List<String>)?.firstOrNull()?.removeSuffix("/*") ?: "your-org"
+        jacksonObjectMapper().readValue<RenovateConfig>(renovateConfig)
+            .autodiscoverFilter.firstOrNull()?.removeSuffix("/*") ?: "your-org"
     } else "your-org"
 
     println("==> Parsing ${reportFile.path} ...")
