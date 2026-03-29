@@ -2,6 +2,7 @@
 package depman
 
 import java.time.LocalDate
+import kotlin.math.abs
 
 fun buildDashboard(
     report: RenovateReport,
@@ -17,28 +18,28 @@ fun buildDashboard(
     val generated     = LocalDate.now().toString()
 
     return buildString {
-        appendLine(htmlHead())
+        appendLine(htmlHead(owner))
         appendLine("<body>")
         appendLine(header(generated, owner))
         appendLine(stats(totalRepos, totalUpgrades, byType, driftCount))
         appendLine(tabs())
-        appendLine(upgradesTab(rows, report))
-        appendLine(inventoryTab(inventory))
+        appendLine(upgradesTab(rows, report, owner))
+        appendLine(inventoryTab(inventory, owner))
         appendLine(trendsTab(history))
         appendLine("</body>")
-        appendLine(script(rows, inventory, history))
+        appendLine(script())
         appendLine("</html>")
     }
 }
 
 // ── HTML sections ─────────────────────────────────────────────────────────────
 
-private fun htmlHead() = """
+private fun htmlHead(owner: String) = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Dependency Dashboard — rygel</title>
+<title>Dependency Dashboard — $owner</title>
 <script>if(localStorage.getItem('dark'))document.documentElement.classList.add('dark')</script>
 <style>
   :root {
@@ -132,15 +133,19 @@ private fun tabs() = """
 
 // ── Tab 1: Upgrades ───────────────────────────────────────────────────────────
 
-private fun upgradesTab(rows: List<UpgradeRow>, report: RenovateReport): String {
+private fun upgradesTab(rows: List<UpgradeRow>, report: RenovateReport, owner: String): String {
     val repos      = report.repositories.keys.sorted()
     val categories = rows.map { it.category }.toSortedSet()
-    val repoOptions = repos.joinToString("") { "<option value=\"$it\">${it.removePrefix("rygel/")}</option>" }
+    val repoOptions = repos.joinToString("") {
+        val name = it.removePrefix("$owner/")
+        "<option value=\"$name\">$name</option>"
+    }
     val catOptions  = categories.joinToString("") { "<option value=\"$it\">$it</option>" }
     val tableRows = rows.joinToString("") { r ->
-        """<tr data-cat="${r.category}">
+        val repoDisplay = r.repo.removePrefix("$owner/")
+        """<tr data-cat="${r.category}" data-repo="$repoDisplay">
           <td>
-            <a href="https://github.com/${r.repo}" target="_blank">${r.repo.removePrefix("rygel/")}</a>
+            <a href="https://github.com/${r.repo}" target="_blank">$repoDisplay</a>
             ${categoryBadge(r.category)}
           </td>
           <td><span class="dep-link" onclick="drillDown('${r.dep.replace("'", "\\'")}')">${r.dep}</span></td>
@@ -177,7 +182,7 @@ private fun upgradesTab(rows: List<UpgradeRow>, report: RenovateReport): String 
 
 // ── Tab 2: Inventory ──────────────────────────────────────────────────────────
 
-private fun inventoryTab(inventory: Map<String, InventoryEntry>): String {
+private fun inventoryTab(inventory: Map<String, InventoryEntry>, owner: String): String {
     // Sort: drift first, then by dep name
     val entries = inventory.entries
         .sortedWith(compareByDescending<Map.Entry<String, InventoryEntry>> { it.value.versions.size > 1 }
@@ -189,7 +194,7 @@ private fun inventoryTab(inventory: Map<String, InventoryEntry>): String {
             for ((version, repos) in entry.versions.entries.sortedByDescending { it.value.size }) {
                 val isOutdated = version != entry.latest
                 val repoLinks  = repos.joinToString(", ") {
-                    """<a href="https://github.com/$it" target="_blank">${it.removePrefix("rygel/")}</a>"""
+                    """<a href="https://github.com/$it" target="_blank">${it.removePrefix("$owner/")}</a>"""
                 }
                 append("""<tr data-drift="$hasDrift">
                   <td>$dep</td><td>${entry.datasource}</td>
@@ -238,8 +243,8 @@ private fun trendsTab(history: List<ScanHistory>): String {
   <div class="trends-wrap">
     <h3>Upgrade backlog &amp; version drift over time</h3>
     <div class="chart-legend">
-      <span><span class="legend-dot" style="background:#dd6b20"></span>Pending upgrades</span>
-      <span><span class="legend-dot" style="background:#e53e3e"></span>Version drift</span>
+      <span><span class="legend-dot" style="background:#dd6b20"></span>Pending upgrades (left axis)</span>
+      <span><span class="legend-dot" style="background:#e53e3e"></span>Version drift (right axis)</span>
     </div>
     $chart
     <br>
@@ -252,45 +257,56 @@ private fun trendsTab(history: List<ScanHistory>): String {
 }
 
 private fun svgChart(history: List<ScanHistory>): String {
-    val w = 900; val h = 220; val px = 50; val py = 20
-    val innerW = w - px * 2; val innerH = h - py * 2
+    val w = 900; val h = 220; val pxL = 50; val pxR = 55; val py = 20
+    val innerW = w - pxL - pxR; val innerH = h - py * 2
+    val rightX = pxL + innerW
 
     val maxUpgrades = history.maxOf { it.upgradeCount }.coerceAtLeast(1)
     val maxDrift    = history.maxOf { it.driftCount }.coerceAtLeast(1)
     val n           = history.size
 
-    fun xFor(i: Int)  = px + i.toDouble() / (n - 1) * innerW
-    fun yU(v: Int)    = py + innerH - v.toDouble() / maxUpgrades * innerH
-    fun yD(v: Int)    = py + innerH - v.toDouble() / maxDrift    * innerH
+    fun xFor(i: Int) = pxL + i.toDouble() / (n - 1) * innerW
+    fun yU(v: Int)   = py + innerH - v.toDouble() / maxUpgrades * innerH
+    fun yD(v: Int)   = py + innerH - v.toDouble() / maxDrift    * innerH
 
     val upgradePolyline = history.mapIndexed { i, s -> "${"%.1f".format(xFor(i))},${"%.1f".format(yU(s.upgradeCount))}" }.joinToString(" ")
     val driftPolyline   = history.mapIndexed { i, s -> "${"%.1f".format(xFor(i))},${"%.1f".format(yD(s.driftCount))}" }.joinToString(" ")
 
     val dots = buildString {
         history.forEachIndexed { i, s ->
-            val x = "%.1f".format(xFor(i)); val yu = "%.1f".format(yU(s.upgradeCount)); val yd = "%.1f".format(yD(s.driftCount))
-            append("""<circle cx="$x" cy="$yu" r="4" fill="#dd6b20"/>""")
-            append("""<circle cx="$x" cy="$yd" r="4" fill="#e53e3e"/>""")
-            // X-axis label (every label if ≤8, else every other)
+            val x = "%.1f".format(xFor(i))
+            append("""<circle cx="$x" cy="${"%.1f".format(yU(s.upgradeCount))}" r="4" fill="#dd6b20"/>""")
+            append("""<circle cx="$x" cy="${"%.1f".format(yD(s.driftCount))}" r="4" fill="#e53e3e"/>""")
             if (n <= 8 || i % 2 == 0) {
                 append("""<text x="$x" y="${h - 4}" font-size="10" text-anchor="middle">${s.scannedAt.drop(5)}</text>""")
             }
         }
     }
 
-    // Y-axis labels
-    val yLabels = buildString {
+    // Left Y-axis labels (upgrades)
+    val yLeftLabels = buildString {
         listOf(0, 25, 50, 75, 100).forEach { pct ->
             val v = maxUpgrades * pct / 100
             val y = "%.1f".format(yU(v))
-            append("""<text x="${px - 6}" y="$y" font-size="10" text-anchor="end" dominant-baseline="middle">$v</text>""")
+            append("""<text x="${pxL - 6}" y="$y" font-size="10" text-anchor="end" dominant-baseline="middle">$v</text>""")
+        }
+    }
+
+    // Right Y-axis labels (drift)
+    val yRightLabels = buildString {
+        listOf(0, 25, 50, 75, 100).forEach { pct ->
+            val v = maxDrift * pct / 100
+            val y = "%.1f".format(yD(v))
+            append("""<text x="${rightX + 6}" y="$y" font-size="10" text-anchor="start" dominant-baseline="middle">$v</text>""")
         }
     }
 
     return """<svg viewBox="0 0 $w $h" style="width:100%;max-width:${w}px;height:auto;display:block">
-  <line x1="$px" y1="$py" x2="$px" y2="${py + innerH}" stroke="var(--border)" stroke-width="1"/>
-  <line x1="$px" y1="${py + innerH}" x2="${px + innerW}" y2="${py + innerH}" stroke="var(--border)" stroke-width="1"/>
-  $yLabels
+  <line x1="$pxL" y1="$py" x2="$pxL" y2="${py + innerH}" stroke="var(--border)" stroke-width="1"/>
+  <line x1="$pxL" y1="${py + innerH}" x2="$rightX" y2="${py + innerH}" stroke="var(--border)" stroke-width="1"/>
+  <line x1="$rightX" y1="$py" x2="$rightX" y2="${py + innerH}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>
+  $yLeftLabels
+  $yRightLabels
   <polyline points="$upgradePolyline" fill="none" stroke="#dd6b20" stroke-width="2"/>
   <polyline points="$driftPolyline"   fill="none" stroke="#e53e3e" stroke-width="2"/>
   $dots
@@ -305,7 +321,7 @@ private val CATEGORY_COLORS = listOf(
 
 private fun categoryBadge(category: String): String {
     if (category == "uncategorized") return ""
-    val color = CATEGORY_COLORS[Math.abs(category.hashCode()) % CATEGORY_COLORS.size]
+    val color = CATEGORY_COLORS[abs(category.hashCode()) % CATEGORY_COLORS.size]
     return """<span class="cat" style="background:${color}22;color:$color;border:1px solid ${color}55">$category</span>"""
 }
 
@@ -319,7 +335,7 @@ private fun typeBadge(type: String): String {
 
 // ── JavaScript ────────────────────────────────────────────────────────────────
 
-private fun script(rows: List<UpgradeRow>, inventory: Map<String, InventoryEntry>, history: List<ScanHistory>) = """
+private fun script() = """
 <script>
 function switchTab(name, el) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -339,7 +355,7 @@ function filterUpgrades() {
     const txt = tr.textContent.toLowerCase();
     const show = (!q    || txt.includes(q)) &&
                  (!type || txt.includes(type)) &&
-                 (!repo || tr.cells[0].textContent.trim().startsWith(repo.replace('rygel/',''))) &&
+                 (!repo || tr.dataset.repo === repo) &&
                  (!cat  || tr.dataset.cat === cat);
     tr.style.display = show ? '' : 'none';
     if (show) n++;
@@ -370,12 +386,10 @@ if (document.documentElement.classList.contains('dark')) {
 }
 
 function drillDown(dep) {
-  // Switch to Inventory tab
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.tab')[1].classList.add('active');
   document.getElementById('tab-inventory').classList.add('active');
-  // Filter to this dep
   document.getElementById('i-search').value = dep;
   document.getElementById('i-drift').checked = false;
   filterInventory();

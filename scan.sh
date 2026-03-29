@@ -32,8 +32,8 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -e RENOVATE_TOKEN="$RENOVATE_TOKEN" \
   -e RENOVATE_CONFIG_FILE="/usr/src/app/config.json" \
   -e RENOVATE_AUTODISCOVER_FILTER="${RENOVATE_AUTODISCOVER_FILTER:-}" \
-  renovate/renovate:latest
+  renovate/renovate:39
 
 echo ""
 echo "==> Scan complete. Report: $OUTPUT_DIR/renovate-report.json"
-echo "    Run ./dashboard.sh to open the DMD dashboard."
+echo "    Run: java -jar target/depman-*.jar"
